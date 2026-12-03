@@ -71,4 +71,4 @@ async function get(){
 setInterval(get,400); get();
 </script></body></html>`);
 });
-app.listen(process.env.PORT||3000, ()=>console.log('live'));
+app
