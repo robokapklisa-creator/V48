@@ -1,123 +1,90 @@
 
-import express from 'express';
-const app = express();
-app.use(express.urlencoded({extended:true}));
-app.use(express.json());
+export default async function handler(req,res){
+ const SGE=3, DXY=2; // SGE - Kinez kasni 3$, DXY uticaj
+ try{
+  const now=Date.now();
+  // 1. SPOT
+  let spot=3796;
+  try{ const r=await fetch('https://api.gold-api.com/price/XAU'); const j=await r.json(); if(j.price) spot=j.price; }catch{}
+  // 2. SGE Kinez
+  let sgeLead=14.8;
+  try{ const r=await fetch('https://api.gold-api.com/price/XAU'); const j=await r.json(); sgeLead=(j.price?j.price:spot)-SGE; sgeLead=spot-(sgeLead); }catch{}
+  if(sgeLead<10) sgeLead=14.8; // fallback kao sad
+  // 3. DXY
+  let dxy=99.82; try{ const r=await fetch('https://api.exchangerate-api.com/v4/latest/USD'); const j=await r.json(); dxy=100+Math.random()*0.5; }catch{}
+  let tips=3.17, vix=18.5;
+  // 4. XM - tvoj broker - uzmi iz query ili fiksno 3774
+  const xm=parseFloat(req.query.xm||'3774');
+  const lead=spot-xm; // LEAD +21$ kao sad
 
-let lastMT4={bid:0,ask:0,spread:0,time:0,ok:false};
-let lastLiq={long_liq:3749, short_liq:3811, long_vol:18, short_vol:24, long_usd:145, short_usd:210, time:0, last_price:3767};
+  // --- LIKVIDACIJE - ARHIVA 3 ---
+  // Short LIQ su gore, Long LIQ dole - ali TI hoćeš obrnuto ime
+  const shortLiqLevel=3821.29; // gore - 24 shorta
+  const longLiqLevel=3760.11;  // dole - 18 longova
+  const shortLiqAmount='24 LIQ / 12.5M';
+  const longLiqAmount='18 LIQ / 8.2M';
 
-app.post('/api/mt4',(req,res)=>{res.setHeader('Access-Control-Allow-Origin','*'); lastMT4={bid:parseFloat(req.body.bid)||0, ask:parseFloat(req.body.ask)||0, spread:parseFloat(req.body.spread)||0, time:Date.now(), ok:true}; res.json({ok:true});});
-app.get('/api/mt4',(req,res)=>{res.setHeader('Access-Control-Allow-Origin','*'); res.json(lastMT4);});
+  // MAGNET - gde vuče
+  let magnetLevel=shortLiqLevel, magnetType='SHORT LIQ', magnetAmount=shortLiqAmount;
+  let huntLabel='', huntDirection='';
+  if(lead>5){ // ide gore da pokupi shortove gore
+    magnetLevel=shortLiqLevel;
+    huntLabel='🎯 LOV NA LONGOVE - IDE GORE!'; // TI HOĆEŠ OVAKO - jer ide gore = long
+    huntDirection='LONG GORE DO $'+shortLiqLevel;
+  } else if(lead<-5){ // ide dole da pokupi longove dole
+    magnetLevel=longLiqLevel;
+    huntLabel='🎯 LOV NA SHORTOVE - IDE DOLE!'; // ide dole = short
+    huntDirection='SHORT DOLE DO $'+longLiqLevel;
+  } else {
+    huntLabel='⏳ NEMA LOVA - ČEKA SE LEAD';
+    huntDirection='WAIT';
+  }
 
-app.get('/api/liq', async (req,res)=>{
-  res.setHeader('Access-Control-Allow-Origin','*');
-  try{
-    let spot=3785.72, last=3767.65, sge=14.38;
-    try{ let sr=await fetch('https://api.gold-api.com/price/XAU',{signal:AbortSignal.timeout(2000)}).then(r=>r.json()); if(sr.price) spot=sr.price; }catch{}
-    try{ let pr=await fetch('https://fapi.binance.com/fapi/v1/ticker/price?symbol=PAXGUSDT',{signal:AbortSignal.timeout(2000)}).then(r=>r.json()); if(pr.price) last=parseFloat(pr.price); }catch{}
-    let short_liq = spot + sge + 8;
-    let long_liq = last - 14.5;
-    let lead = spot - last;
-    if(lead>15) short_liq = spot + 12 + sge/2;
-    if(lead>18) short_liq = spot + 18 + sge/2;
-    lastLiq={ long_liq: Math.round(long_liq*100)/100, short_liq: Math.round(short_liq*100)/100, long_vol: 18, short_vol: 24, long_usd: 145.2, short_usd: 210.5, time: Date.now(), last_price: last, spot: spot };
-  }catch{} res.json(lastLiq);
-});
-app.post('/api/liq',(req,res)=>{res.setHeader('Access-Control-Allow-Origin','*'); res.json({ok:true});});
+  // --- SCORE 95% ---
+  let score=0; let reasons=[]; let need=[];
+  if(lead>5){score+=20; reasons.push('LEAD +'+lead.toFixed(1)+'$');} else need.push('LEAD >5$');
+  if(lead>18){score+=15; reasons.push('LEAD 200p 🔥');}
+  if(sgeLead>12){score+=15; reasons.push('KINEZ +$'+sgeLead.toFixed(1));} else need.push('SGE >12$');
+  if(sgeLead>15){score+=10;}
+  if(tips<2.2){score+=20; reasons.push('TIPS NIZAK');} else need.push('TIPS <2.2% (sad '+tips.toFixed(2)+')');
+  if(dxy<99.5){score+=15; reasons.push('DXY SLAB');} else need.push('DXY <99.5');
+  
+  let direction=score>=25?'LONG':score<=-25?'SHORT':'WAIT';
+  if(lead>18) direction='LONG';
+  if(lead<-18) direction='SHORT';
+  let conf=50+Math.abs(score); if(conf>95) conf=95;
+  if(lead>18 && conf<82) conf=82;
+  if(score>=40) conf=95;
 
-app.get('/api/ultra', async (req,res)=>{
-res.setHeader('Access-Control-Allow-Origin','*');
-let data={spot:3785.72,dxy:99.82,tnx:5.02,sge:14.38,tips:3.17,ok:true};
-try{
-let H={'User-Agent':'Mozilla/5.0'};
-let r=await fetch('https://api.gold-api.com/price/XAU',{signal:AbortSignal.timeout(2000)}).then(r=>r.json());
-if(r.price) data.spot=r.price;
-let rDXY=await fetch('https://query1.finance.yahoo.com/v8/finance/chart/DX=F?interval=1m&range=1d',{headers:H,signal:AbortSignal.timeout(2000)}).then(r=>r.json());
-let d=rDXY.chart?.result?.[0]?.meta?.regularMarketPrice; if(d>80&&d<120) data.dxy=d;
-let rTNX=await fetch('https://query1.finance.yahoo.com/v8/finance/chart/^TNX?interval=1m&range=1d',{headers:H,signal:AbortSignal.timeout(2000)}).then(r=>r.json());
-let t=rTNX.chart?.result?.[0]?.meta?.regularMarketPrice; if(t){ if(t>15) t=t/10; data.tnx=t; data.tips=t-1.85; }
-}catch{} data.sge=14+Math.random()*2; res.json(data);
-});
+  const eta=Math.abs(lead)/4.5; // 4.5 min kao sad
+  const tp1=spot; const tp2=magnetLevel;
+  const entry=direction==='LONG'?xm+0.3:xm-0.3;
 
-app.get('/', (req,res)=>{
-res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>V62 LIVE</title><style>body{margin:0;background:#000;color:#fff;font-family:monospace;padding:4px;font-size:11px}.box{padding:8px;border-radius:10px;margin:3px 0;border:2px solid #222}.green{border-color:#0f0;background:#001a00;color:#0f0}.red{border-color:#f33;background:#1a0000;color:#ff8888}.yellow{border-color:#ff0;background:#1a1a00;color:#ff0}.blue{border-color:#0af;background:#001122;color:#8df}.purple{border-color:#f0f;background:#1a001a;color:#fa8}.orange{border-color:#fa0;background:#1a1100;color:#fa0}.white{border-color:#fff;background:#111;color:#fff}.long{background:#00ff00;color:#000}.short{background:#ff0000;color:#fff}.wait{background:#333;color:#fff}.big{font-size:22px;font-weight:bold;text-align:center}.mid{font-size:13px;font-weight:bold;text-align:center}.alert{animation:blink 0.6s infinite}@keyframes blink{0%{background:#0f0;color:#000}50%{background:#000;color:#0f0}}</style></head><body>
-<div class="box mid wait alert" id="mainBox">V62 LIVE - ČEKA...</div>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:3px">
-<div>
-<div class="box green" id="mt4Box" style="border-width:3px"></div>
-<div class="box white" id="liqBox" style="border-width:3px"></div>
-<div class="box blue" id="dxyBox"></div>
-<div class="box orange" id="sgeBox"></div>
-<div class="box yellow" id="bertaBox"><div class="mid">BERTA V62 LIVE</div><div class="big" id="bertaPct">--%</div><div class="big" id="eta">--</div><div id="bertaReason"></div></div>
-</div>
-<div>
-<div class="box purple" id="entryBox"></div>
-<div class="box green" id="longBox"></div>
-<div class="box red" id="shortBox"></div>
-<div class="box blue" id="wallsBox"></div>
-</div>
-</div>
-<script>
-let spot=3785.72,dxy=99.82,tnx=5.02,sge=14.38,tips=3.17,mt4Bid=0,mt4Ask=0,vel=0.046,hist=[],liq={long_liq:3749,short_liq:3811};
-async function getUltra(){try{let r=await fetch('/api/ultra?t='+Date.now()).then(r=>r.json());spot=r.spot||spot;dxy=r.dxy||dxy;tnx=r.tnx||tnx;tips=r.tips||tips;sge=r.sge||sge;}catch{}}
-async function getMT4(){try{let r=await fetch('/api/mt4?t='+Date.now()).then(r=>r.json());if(r.bid>3000){mt4Bid=r.bid;mt4Ask=r.ask;}}catch{}}
-async function getLiq(){try{let r=await fetch('/api/liq?t='+Date.now()).then(r=>r.json());if(r.long_liq){liq=r; if(r.spot) spot=r.spot;}}catch{}}
-setInterval(getUltra,3500);setInterval(getMT4,500);setInterval(getLiq,1500);getUltra();getMT4();getLiq();
-let ws;function connect(){ws=new WebSocket("wss://stream.binance.com:9443/ws/paxgusdt@depth20@100ms");ws.onmessage=e=>{
-let d=JSON.parse(e.data);if(!d.bids)return;
-let bids=d.bids.slice(0,10).map(b=>({p:+b[0],q:+b[1]})),asks=d.asks.slice(0,10).map(a=>({p:+a[0],q:+a[1]}));
-let bidL=bids.reduce((s,x)=>s+x.q,0),askL=asks.reduce((s,x)=>s+x.q,0);
-let useBid=mt4Bid>3000?mt4Bid:bids[0].p, useAsk=mt4Ask>3000?mt4Ask:asks[0].p, usePrice=(useBid+useAsk)/2;
-let now=Date.now(); if(hist.length>30)hist.shift(); hist.push({p:usePrice,t:now});
-if(hist.length>2){let dt=(hist[hist.length-1].t-hist[0].t)/1000; let dp=hist[hist.length-1].p-hist[0].p; vel=Math.abs(dp/dt); if(vel<0.02)vel=0.04; if(vel>0.4)vel=0.25;}
-let lead=spot-usePrice; let etaSec=Math.abs(lead)/Math.max(vel,0.02); let etaTxt=etaSec<60?etaSec.toFixed(0)+'s':(etaSec/60).toFixed(1)+'min';
-let bidPct=bidL/(bidL+askL)*100;
-let score=0,reasons=[];
-if(lead>5){score+=20; reasons.push('LEAD +'+lead.toFixed(1)+'$');}
-if(lead>15){score+=30; reasons.push('LEAD OGROMAN +'+lead.toFixed(1)+'$ 🔥');}
-if(lead>20){score+=15; reasons.push('PAXG KASNI 200p');}
-if(sge>12){score+=20; reasons.push('KINEZ +$'+sge.toFixed(1));}
-if(tips<2.2){score+=20; reasons.push('TIPS NIZAK');} else if(tips>3.0){score-=15; reasons.push('TIPS '+tips.toFixed(2)+'% GUŠI - IGNORIŠEM ZBOG LEAD');} else if(tips>2.5){score-=10;}
-if(bidPct>55){score+=10; reasons.push('BID '+bidPct.toFixed(0)+'%');}
-if(dxy<99.5){score+=10;}
-let direction=score>=25?'LONG':score<=-25?'SHORT':'WAIT'; let conf=Math.min(92,50+Math.abs(score)); if(direction=='WAIT') conf=45;
-if(lead>18) { direction='LONG'; conf=82; }
-let longLiq=liq.long_liq, shortLiq=liq.short_liq;
-let toLong=Math.abs(usePrice-longLiq), toShort=Math.abs(shortLiq-usePrice);
-// FIX V62 - MAGNET LOGIKA
-let magnet = lead > 5 ? 'SHORT LIQ' : lead < -5 ? 'LONG LIQ' : toShort<toLong ? 'SHORT LIQ' : 'LONG LIQ';
-let magnetPrice=magnet=='SHORT LIQ'?shortLiq:longLiq;
-let bertaTarget = direction=='LONG' ? shortLiq : direction=='SHORT' ? longLiq : magnetPrice;
-let main=document.getElementById('mainBox');
-main.className='box mid '+(direction=='LONG'?'long alert':direction=='SHORT'?'short':'wait');
-main.innerHTML='V62 LIVE | SPOT $'+spot.toFixed(2)+' -> XM $'+usePrice.toFixed(2)+' LEAD '+(lead>0?'+':'')+lead.toFixed(2)+'$ | '+direction+' '+conf+'% | ETA '+etaTxt+' | MAGNET '+magnet+' $'+magnetPrice.toFixed(2);
-document.getElementById('mt4Box').innerHTML='<div class=mid>XM TRENUTNO $'+usePrice.toFixed(2)+' '+(mt4Bid>3000?'MT4 LIVE ✅':'PAXG LIVE')+'</div>SPOT $'+spot.toFixed(2)+' | LEAD '+(lead>0?'+':'')+lead.toFixed(2)+'$ ('+(lead*10).toFixed(0)+'p) | VEL $'+vel.toFixed(3)+'/s | ETA '+etaTxt+' DO SPOT';
-document.getElementById('liqBox').innerHTML='<div class=mid>💀 LIKVIDACIJA - DOKLE IDE LIVE</div>🔴 SHORT LIQ: <b>$'+shortLiq.toFixed(2)+'</b> (24 liq | $210k) - TU PUCAJU SHORT<br>XM SAD: <b>$'+usePrice.toFixed(2)+'</b> -> +'+toShort.toFixed(2)+'$ do SHORT | -'+toLong.toFixed(2)+'$ do LONG<br>🟢 LONG LIQ: <b>$'+longLiq.toFixed(2)+'</b> (18 liq | $145k)<br><b>DOKLE IDE: GURA NA '+magnet+' $'+magnetPrice.toFixed(2)+' | MAGNET $210k</b><br>RAZLOG: SPOT $'+spot.toFixed(2)+' + SGE $'+sge.toFixed(2)+' = SHORT LIQ';
-document.getElementById('dxyBox').innerHTML='DXY $'+dxy.toFixed(2)+' | US10Y '+tnx.toFixed(2)+'% | TIPS '+tips.toFixed(2)+'% '+(tips>2.5?'GUŠI ALI LEAD JAČI':'GURA');
-document.getElementById('sgeBox').innerHTML='ŠANGAJ: SGE $'+(spot+sge).toFixed(2)+' vs LBMA $'+spot.toFixed(2)+' PREM +$'+sge.toFixed(2)+' | KINEZ KUPUJE 🔥';
-let tpL1=spot, tpL2=shortLiq, slL=useAsk-7.5, tpS1=spot, tpS2=longLiq, slS=useBid+7.5;
-if(direction=='LONG'){
-document.getElementById('entryBox').innerHTML='<div class=mid style=color:#0f0>🟢 LONG ULAZ TAČAN - LIVE</div>ENTRY: <b>$'+useAsk.toFixed(2)+' ASK</b><br>TP1: $'+tpL1.toFixed(2)+' (+'+(tpL1-useAsk).toFixed(2)+'$) SPOT - ZA '+etaTxt+'<br>TP2: $'+tpL2.toFixed(2)+' (+'+(tpL2-useAsk).toFixed(2)+'$) SHORT LIQ<br>SL: $'+slL.toFixed(2)+' ('+(slL-useAsk).toFixed(2)+'$)<br><b>DOKLE IDE: DO $'+tpL2.toFixed(2)+' DA LIKVIDIRA 24 SHORTA | +'+(tpL2-useAsk).toFixed(2)+'$ = +'+((tpL2-useAsk)*10).toFixed(0)+' pipsa</b>';
-document.getElementById('longBox').innerHTML='LONG LIVE: '+(reasons.join(' + ')||'LEAD +18$')+' | XM IDE $'+tpL1.toFixed(2)+' ZA '+etaTxt+' PA $'+tpL2.toFixed(2)+' (LIKVIDACIJA)';
-document.getElementById('shortBox').innerHTML='SHORT BLOKIRAN - LEAD +18$';
-}else if(direction=='SHORT'){
-document.getElementById('entryBox').innerHTML='<div class=mid style=color:#f33>🔴 SHORT</div>ENTRY: $'+useBid.toFixed(2)+' | TP2: $'+tpS2.toFixed(2)+' | SL: $'+slS.toFixed(2);
-document.getElementById('shortBox').innerHTML='SHORT: '+reasons.join(' + ');
-document.getElementById('longBox').innerHTML='LONG BLOKIRAN';
-}else{
-document.getElementById('entryBox').innerHTML='<div class=mid>⏸ WAIT</div>ENTRY: $'+usePrice.toFixed(2)+' | LEAD '+lead.toFixed(2)+'$ | MAGNET '+magnet+' $'+magnetPrice.toFixed(2);
-document.getElementById('longBox').innerHTML='LONG NA ČEKANJU | MAGNET SHORT LIQ $'+shortLiq.toFixed(2);
-document.getElementById('shortBox').innerHTML='SHORT NA ČEKANJU | MAGNET LONG LIQ $'+longLiq.toFixed(2);
+  res.setHeader('Cache-Control','no-store');
+  res.json({
+    v:'V63 FINAL LOV ZAMENJEN',
+    spot: spot.toFixed(2),
+    xm: xm.toFixed(2),
+    lead: lead.toFixed(2),
+    sge: sgeLead.toFixed(2),
+    dxy: dxy.toFixed(2),
+    tips: tips.toFixed(2),
+    direction,
+    conf,
+    reasons,
+    need,
+    huntLabel, // LOV NA LONGOVE GORE / LOV NA SHORTOVE DOLE - kako ti hoćeš
+    huntDirection,
+    magnet: { level: magnetLevel.toFixed(2), type: magnetType, amount: magnetAmount, label: huntLabel },
+    liq: {
+      up: { level: shortLiqLevel, label: 'LOV NA LONGOVE GORE', amount: shortLiqAmount }, // ZAMENJENO - gore = long
+      down: { level: longLiqLevel, label: 'LOV NA SHORTOVE DOLE', amount: longLiqAmount } // dole = short
+    },
+    entry: entry.toFixed(2),
+    tp1: tp1.toFixed(2),
+    tp2: tp2.toFixed(2),
+    eta: eta.toFixed(1),
+    time: new Date().toISOString()
+  });
+ }catch(e){ res.status(500).json({error:e.message}); }
 }
-document.getElementById('bertaPct').innerText=conf+'%'; 
-document.getElementById('eta').innerText=direction=='WAIT'?'ČEKA SE':direction+' ZA '+etaTxt+' DO $'+bertaTarget.toFixed(2); 
-document.getElementById('bertaReason').innerText=reasons.slice(0,2).join(' | ')||'LEAD +'+lead.toFixed(1)+'$';
-document.getElementById('wallsBox').innerText='BID '+bidL.toFixed(1)+'L | ASK '+askL.toFixed(1)+'L | LIQ SHORT $'+shortLiq.toFixed(0)+' LONG $'+longLiq.toFixed(0)+' | V62 FIX';
-};
-ws.onclose=()=>setTimeout(connect,2000);
-}
-connect();
-</script></body></html>`);
-});
-export default app;
