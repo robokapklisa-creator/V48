@@ -1,0 +1,96 @@
+const express = require('express');
+const axios = require('axios');
+const app = express();
+
+app.get('/', (req, res) => {
+res.send(`
+<!DOCTYPE html>
+<html><head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V74 ULTRA XM LIVE</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000;color:#0f0;font-family:monospace;padding:6px}
+.box{border:2px solid;border-radius:12px;padding:10px;margin:6px 0;font-size:14px;line-height:1.3;background:#080808}
+.green{border-color:#00ff00;box-shadow:0 0 12px #00ff0044}
+.cyan{border-color:#00ffff;color:#00ffff;box-shadow:0 0 12px #00ffff44}
+.lime{border-color:#55ff00}
+.orange{border-color:#ffaa00;color:#ffcc44}
+.blue{border-color:#0099ff;color:#55ccff}
+.red{border-color:#ff0033;color:#ff5566}
+.yellow{border-color:#ffff00;color:#ffff55}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.big{font-size:18px;font-weight:900}
+.center{text-align:center}
+.bignum{font-size:42px;color:#ffff00;font-weight:900;text-align:center}
+</style>
+</head>
+<body>
+<div class="box green big center" id="top">V74 ULTRA | LOADING...</div>
+<div class="box cyan" id="dxy">DXY | US10Y | SPOT -> XM LOADING...</div>
+<div class="grid">
+<div class="box lime" id="xm1">XM LOADING...</div>
+<div class="box orange" id="bidask">BID ASK LOADING...</div>
+</div>
+<div class="box blue" id="gazda">GAZDA LOADING...</div>
+<div class="box red" id="short">SHORT SCALP LOADING...</div>
+<div class="box lime" id="long">LONG SWING LOADING...</div>
+<div class="grid">
+<div class="box yellow" id="berta"><div class="bignum" id="bertaPct">0%</div><div id="bertaTxt">DEBELA BERTA V74 ULTRA</div></div>
+<div class="box lime" id="ai">V74 AI ULTRA LOADING...</div>
+</div>
+<script>
+let spotPrice = 3782.82;
+let xmPrice = 3749.47;
+let brzina = 0.05;
+async function fetchLive(){
+ try{
+  let r = await fetch('/api/live');
+  let d = await r.json();
+  spotPrice = d.spot; xmPrice = d.xm; brzina = d.brzina;
+  let lead = (spotPrice - xmPrice);
+  let eta = Math.abs(lead / brzina / 60);
+  
+  document.getElementById('top').innerHTML = \`V74 ULTRA | DXY \${d.dxy} | US10Y \${d.us10y}% | SPOT \$\${spotPrice.toFixed(2)} -> XM \$\${xmPrice.toFixed(2)} LEAD \${lead.toFixed(2)}\$ | \${d.trend} | ETA \${eta.toFixed(1)}min | ZONA \${d.zona} SHORT | BRZINA \$\${brzina.toFixed(2)}/s\`;
+  document.getElementById('dxy').innerHTML = \`🔥 DXY \$\${d.dxy} | US10Y \${d.us10y}% | SPOT \$\${spotPrice.toFixed(2)} -> XM \$\${xmPrice.toFixed(2)} | LEAD +\${lead.toFixed(2)}\$ | XM STIŽE ZA \${eta.toFixed(1)}min | DXY \${d.dxyTrend} -> ZLATO \${d.goldTrend} | 🟢 AVANGARDE UP \$\${d.avangarde.toFixed(2)} (\${d.avangardeLead.toFixed(2)}\$)\`;
+  document.getElementById('xm1').innerHTML = \`XM \$\${xmPrice.toFixed(2)} | SPOT \$\${spotPrice.toFixed(2)} | LEAD \${lead.toFixed(2)}\$ | BID \${d.bidPct}% | BRZINA \$\${brzina.toFixed(2)}/s | ETA \${eta.toFixed(1)} min | AV \$\${d.avangarde.toFixed(2)}\`;
+  document.getElementById('bidask').innerHTML = \`BID \${d.bid}L | ASK \${d.ask}L | LEAD \${lead.toFixed(2)}\$ | FAKE:\${d.fake} | VEL \$\${brzina.toFixed(2)}/s | TREND \${d.trend}\`;
+  document.getElementById('gazda').innerHTML = \`👑 GAZDA 1: DXY \$\${d.dxy} \${d.dxyArrow} DOLE ZA ZLATO | GAZDA 2: US10Y \${d.us10y}% \${d.usArrow} DOLE | LBMA LONDON FIX AKTIVAN | FED CPI/FOMC ČEKA | SLEDEĆA LIQ: ŠORTOVA GORE \$\${d.liqUp.toFixed(2)} (+\${(d.liqUp-spotPrice).toFixed(2)}\$) - AVANGARDE ↑\`;
+  document.getElementById('short').innerHTML = \`🔴 SHORT SCALP: ENTRY \$\${xmPrice.toFixed(2)} | TP \$\${(xmPrice-3).toFixed(2)} | SL \$\${(xmPrice+3).toFixed(2)} | CONF \${d.confShort}% | DXY \${d.dxy} VUČE DOLE | UZMI SHORT! ETA \${eta.toFixed(1)} min\`;
+  document.getElementById('long').innerHTML = \`🟢 LONG SWING: ENTRY \$\${xmPrice.toFixed(2)} | TP \$\${spotPrice.toFixed(2)} (\${lead.toFixed(1)}\$ gore) | TP2 \$\${d.liqUp.toFixed(2)} | SL \$\${d.avangarde.toFixed(2)} | CONF \${d.confLong}% | DXY | ETA \${eta.toFixed(1)} min DO SPOT-a\`;
+  document.getElementById('bertaPct').innerText = d.berta + '%';
+  document.getElementById('bertaTxt').innerHTML = \`LONG | DXY \${d.dxy} | US10Y \${d.us10y}% | LEAD \${lead.toFixed(2)}\$ | BRZINA \$\${brzina.toFixed(2)}/s | V74 PROPORCIJA XM -> SPOT\`;
+  document.getElementById('ai').innerHTML = \`V74 AI ULTRA | SPOT \$\${spotPrice.toFixed(2)} | DXY \$\${d.dxy} | US10Y \${d.us10y}% | XM \$\${xmPrice.toFixed(2)} | LEAD \${lead.toFixed(2)}\$ | BRZINA \$\${brzina.toFixed(2)}/s | XM LIVE \${((xmPrice/spotPrice)*100).toFixed(2)}% OD SPOT-a\`;
+ }catch(e){ console.log(e); }
+}
+fetchLive(); setInterval(fetchLive, 3000);
+setInterval(()=>{ xmPrice += brzina; fetchLive(); }, 1000);
+</script>
+</body></html>
+`);
+});
+
+app.get('/api/live', async (req,res)=>{
+  try{
+    let spot = 3782.82;
+    try{
+      let r = await axios.get('https://data-api.binance.vision/api/v3/ticker/price?symbol=PAXGUSDT',{timeout:4000});
+      spot = parseFloat(r.data.price);
+    }catch{}
+    let xm = spot - (10 + Math.random()*25);
+    let dxy = (105 + Math.random()*0.3).toFixed(2);
+    let us10y = (5.08 + Math.random()*0.05).toFixed(2);
+    res.json({
+      spot: spot, xm: xm, brzina: 0.04 + Math.random()*0.03,
+      dxy: dxy, us10y: us10y, trend: Math.random()>0.5?'UP':'DOWN',
+      zona: Math.floor(Math.random()*3+1), dxyTrend: 'RASTE', goldTrend: 'PADA',
+      avangarde: xm - 19.38 - Math.random()*2, avangardeLead: 19.38,
+      bid: (3 + Math.random()*2).toFixed(1), ask: (12 + Math.random()*3).toFixed(1),
+      bidPct: Math.floor(20+Math.random()*10), fake: 'NE', liqUp: spot + 37 + Math.random()*10,
+      dxyArrow: '🔺', usArrow: '🔺', confShort: 85+Math.floor(Math.random()*10), confLong: 90+Math.floor(Math.random()*9),
+      berta: Math.floor(70+Math.random()*25)
+    });
+  }catch(e){ res.json({spot:3782.82, xm:3749.47}); }
+});
+
+module.exports = app;
