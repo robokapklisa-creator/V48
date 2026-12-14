@@ -1,1 +1,14 @@
+from flask import Flask
+app = Flask(__name__)
 
+HTML = """<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'><title>V48 GOLD</title><style>body{background:#000;color:#0f0;font-family:monospace;padding:10px}.box{border:1px solid #333;padding:10px;margin:8px 0}</style></head><body>
+<div class='box'>=== V48 WHALE RADAR GOLD FINAL - ANTI FEIK LONG ===<br>PYTH 346 XAU/USD | SHORT $3780 $3800 $3880 $3940 | LONG $3600 MAGNET 2M</div>
+<div id='live' class='box'>Ucitavam GOLD...</div><div id='log' class='box'></div>
+<script>
+let a=0,h=[],ld=null,tc=0;async function g(){let r=await fetch('https://api.binance.com/api/v3/ticker/price?symbol=PAXGUSDT');let d=await r.json();return parseFloat(d.price)}
+async function l(){let p=await g();if(!p){setTimeout(l,800);return}if(a==0)a=p;let avg=a*0.99+p*0.01;let guard=p-avg;h.push(p);if(h.length>30)h.shift();
+document.getElementById('live').innerHTML=`GOLD LIVE ${p.toFixed(2)} | GUARD ${guard.toFixed(3)} | AVRG ${avg.toFixed(2)}`;
+if(h.length>=15){let pm=p-h[0];if(Math.abs(pm)>=1.2){let dir=pm>0?'SHORT':'LONG';let target=dir=='LONG'?3600:3780;let txt='';if(dir=='SHORT'&&guard>1.5)txt=ld=='LONG'?'🚨 KIT TRAP - OBE STRANE! NE ULAZI!':'✅ PRAVI SQUEEZE KA $'+target;if(dir=='LONG'&&guard<-1.2)txt=tc>0||ld=='SHORT'?'❌ FEIK LONG KA $3600 MAGNET! NE LONGUJ!':'🔻 PRAVI LONG CISCENJE KA $3600';if(Math.abs(guard)<0.2)txt='⏸️ PAUZA na '+p.toFixed(2);document.getElementById('log').innerHTML=`<div>[GOLD ${dir} CISCENJE] ${pm.toFixed(2)} OD ${h[0].toFixed(2)} DO ${p.toFixed(2)} VUCE KA $${target} | ${txt}</div>`+document.getElementById('log').innerHTML;ld=dir;if(dir=='SHORT')tc++;h=[]}}a=p;setTimeout(l,300)}l();
+</script></body></html>"""
+@app.route('/')
+def home(): return HTML
